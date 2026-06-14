@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Para Mi Amor 🌌</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- CONFIGURACIÓN DE FRASES ---
+        // Puedes cambiar, agregar o quitar las frases que quieras aquí:
+        const frases = [
+            "Mi amor ❤️", "Eres mi vida ✨", "Te quiero", "Siempre tú 🌹", 
+            "Mi cielo 🌌", "Contigo siempre", "Mi reina 👑", "Eres todo", 
+            "Solo tú", "Mi corazón 💖", "Eres luz", "Mi vida"
+        ];
+
+        // --- CONFIGURACIÓN DE LA ESCENA ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        
+        // Cámara
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 30, 50);
+        camera.lookAt(0, 0, 0);
+
+        // Renderizador
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // --- 1. AGUJERO NEGRO (Centro) ---
+        const geometryCentro = new THREE.SphereGeometry(4, 32, 32);
+        const materialCentro = new THREE.MeshBasicMaterial({ color: 0x050505 });
+        const agujeroNegro = new THREE.Mesh(geometryCentro, materialCentro);
+        scene.add(agujeroNegro);
+
+        // Brillo naranja del centro
+        const geometryBrillo = new THREE.RingGeometry(4, 5.5, 64);
+        const materialBrillo = new THREE.MeshBasicMaterial({ 
+            color: 0xffaa00, 
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.8
+        });
+        const brilloCentro = new THREE.Mesh(geometryBrillo, materialBrillo);
+        brilloCentro.rotation.x = Math.PI / 2;
+        scene.add(brilloCentro);
+
+        // --- 2. FONDO DE ESTRELLAS ---
+        const countEstrellas = 1000;
+        const geoEstrellas = new THREE.BufferGeometry();
+        const posicionesEstrellas = new Float32Array(countEstrellas * 3);
+
+        for(let i = 0; i < countEstrellas * 3; i++) {
+            posicionesEstrellas[i] = (Math.random() - 0.5) * 200;
+        }
+        geoEstrellas.setAttribute('position', new THREE.BufferAttribute(posicionesEstrellas, 3));
+        const matEstrellas = new THREE.PointsMaterial({ color: 0xffffff, size: 0.5 });
+        const estrellas = new THREE.Points(geoEstrellas, matEstrellas);
+        scene.add(estrellas);
+
+        // --- 3. CREACIÓN DEL DISCO DE TEXTO (TEXT TEXTURES) ---
+        // Generamos texturas dinámicas usando Canvas 2D para cada frase
+        function crearTexturaTexto(texto) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256;
+            canvas.height = 64;
+            
+            ctx.fillStyle = 'rgba(0,0,0,0)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Estilo del texto (Color blanco con sombra/brillo rosa/neón)
+            ctx.font = 'Bold 24px sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ff3385';
+            ctx.shadowBlur = 10;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(texto, canvas.width / 2, canvas.height / 2);
+            
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const grupoParticulas = new THREE.Group();
+        scene.add(grupoParticulas);
+
+        const numeroElementos = 120; // Cantidad total de textos flotantes
+        const datosParticulas = [];
+
+        for (let i = 0; i < numeroElementos; i++) {
+            const fraseAleatoria = frases[Math.floor(Math.random() * frases.length)];
+            const textura = crearTexturaTexto(fraseAleatoria);
+            
+            // Usamos Sprite para que el texto siempre mire hacia la cámara
+            const materialSprite = new THREE.SpriteMaterial({ 
+                map: textura, 
+                transparent: true,
+                blending: THREE.AdditiveBlending
+            });
+            const sprite = new THREE.Sprite(materialSprite);
+            
+            // Escala del texto
+            sprite.scale.set(6, 1.5, 1);
+            
+            // Distribución orbital (Disco de acreción)
+            const radio = 8 + Math.random() * 18; // Radio de órbita
+            const angulo = Math.random() * Math.PI * 2;
+            // Un pequeño desfase en el eje Y para darle volumen 3D al disco
+            const y = (Math.random() - 0.5) * 2 * (1 - (radio / 26)); 
+            
+            sprite.position.set(
+                Math.cos(angulo) * radio,
+                y,
+                Math.sin(angulo) * radio
+            );
+            
+            grupoParticulas.add(sprite);
+
+            // Guardamos las propiedades físicas para la animación
+            datosParticulas.push({
+                objeto: sprite,
+                radio: radio,
+                angulo: angulo,
+                // Los textos más cercanos al centro giran más rápido (Física de Kepler)
+                velocidad: 0.02 * (12 / radio), 
+                yOriginal: y
+            });
+        }
+
+        // --- 4. INTERACTIVIDAD (MOUSE / TOUCH) ---
+        let mouseX = 0;
+        let mouseY = 0;
+        let targetX = 0;
+        let targetY = 0;
+
+        function alMoverRatón(evento) {
+            // Normaliza las coordenadas entre -1 y 1
+            mouseX = (evento.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(evento.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function alMoverToque(evento) {
+            if(evento.touches.length > 0) {
+                mouseX = (evento.touches[0].clientX / window.innerWidth) * 2 - 1;
+                mouseY = -(evento.touches[0].clientY / window.innerHeight) * 2 + 1;
+            }
+        }
+
+        window.addEventListener('mousemove', alMoverRatón);
+        window.addEventListener('touchmove', alMoverToque);
+
+        // Ajuste de pantalla si se rota el dispositivo
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- 5. BUCLE DE ANIMACIÓN ---
+        const reloj = new THREE.Clock();
+
+        function animar() {
+            requestAnimationFrame(animar);
+            
+            const tiempo = reloj.getElapsedTime();
+
+            // Rotación constante e inclinación leve del disco base
+            grupoParticulas.rotation.x = 0.2; 
+
+            // Mover cada palabra en su órbita circular
+            datosParticulas.forEach(p => {
+                p.angulo -= p.velocidad; // Resta para girar en sentido horario
+                
+                // Aplicamos un suave efecto de onda flotante vertical
+                const onda = Math.sin(tiempo * 2 + p.radio) * 0.3;
+
+                p.objeto.position.x = Math.cos(p.angulo) * p.radio;
+                p.objeto.position.z = Math.sin(p.angulo) * p.radio;
+                p.objeto.position.y = p.yOriginal + onda;
+            });
+
+            // Suavizado del movimiento de la cámara basado en la interacción (Efecto Inercia)
+            targetX += (mouseX - targetX) * 0.05;
+            targetY += (mouseY - targetY) * 0.05;
+
+            // La cámara se desplaza sutilmente inclinando la perspectiva del agujero negro
+            camera.position.x = targetX * 25;
+            camera.position.y = 30 + (targetY * 15);
+            camera.lookAt(0, 0, 0);
+
+            // Rotación suave del fondo de estrellas
+            estrellas.rotation.y = tiempo * 0.02;
+
+            renderer.render(scene, camera);
+        }
+
+        // Iniciar la magia
+        animar();
+    </script>
+</body>
+</html>
